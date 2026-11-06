@@ -141,6 +141,33 @@ assert_eq "command in secret name not executed" "absent" "$([[ -e "$INJECT_DIR/P
 assert_contains "name reaches the keychain read verbatim" "value-for-pwn\$(touch $INJECT_DIR/PWNED)" "$(cat "$INJECT_DIR/.env.dev" 2>/dev/null)"
 rm -rf "$INJECT_DIR"
 
+# Test 12: status never runs a manifest secret name as shell either. The
+# quote in the name would close a single-quoted shell string. Same stub
+# library; HOME points at an empty dir so no real secrets library or
+# keychain can answer instead of the stub.
+echo "Test 12: secret name with \$(...) is not executed by status"
+INJECT_DIR="$(mktemp -d)"
+cat > "$INJECT_DIR/secrets.sh" <<'STUB'
+secret() { [[ "$1" == "present" ]] && printf 'value-for-%s' "$1"; }
+STUB
+cat > "$INJECT_DIR/manifest.yml" <<YAML
+project: injection-test
+environments:
+  dev:
+    secrets:
+      - name: "pwn'\$(touch $INJECT_DIR/PWNED)'"
+        value: static
+      - name: present
+        value: static
+YAML
+mkdir "$INJECT_DIR/home"
+status_rc=0
+status_out=$(cd "$INJECT_DIR" && HOME="$INJECT_DIR/home" SECRETS_LIB_PATH="$INJECT_DIR/secrets.sh" bash "$CLI" --manifest "$INJECT_DIR/manifest.yml" status dev 2>&1) || status_rc=$?
+assert_eq "status succeeds" "0" "$status_rc"
+assert_eq "command in secret name not executed" "absent" "$([[ -e "$INJECT_DIR/PWNED" ]] && echo present || echo absent)"
+assert_contains "injected name is reported missing" "1 cached, 1 missing" "$status_out"
+rm -rf "$INJECT_DIR"
+
 echo ""
 echo "=== Results: $PASS passed, $FAIL failed ==="
 

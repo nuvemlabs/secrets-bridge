@@ -660,23 +660,17 @@ cmd_status() {
 
     local cached=0 missing=0
 
-    # Find secrets.sh path for subprocess calls
-    local secrets_sh_path=""
-    if [[ -f "$HOME/.local/lib/secrets/secrets.sh" ]]; then
-        secrets_sh_path="$HOME/.local/lib/secrets/secrets.sh"
-    elif [[ -n "${SECRETS_LIB_PATH:-}" && -f "$SECRETS_LIB_PATH" ]]; then
-        secrets_sh_path="$SECRETS_LIB_PATH"
-    elif [[ -f "$HOME/repos/secrets/secrets.sh" ]]; then
-        secrets_sh_path="$HOME/repos/secrets/secrets.sh"
-    fi
-
     while IFS= read -r secret_line; do
         local name
         name=$(echo "$secret_line" | python3 -c "import sys,json; print(json.load(sys.stdin).get('name',''))")
 
-        # Check if secret exists in keychain
+        # Check if secret exists in keychain. The service, library path and
+        # name go in as positional parameters, never as shell code: a name
+        # from the manifest may hold quotes or $(...).
         local has_value=false
-        if bash -c "export SECRETS_SERVICE='$SECRETS_SERVICE'; source '$secrets_sh_path'; secret '$name'" &>/dev/null; then
+        # shellcheck disable=SC2016  # $1..$3 expand in the child shell
+        if bash -c 'export SECRETS_SERVICE="$1"; source "$2"; secret "$3"' _ \
+            "$SECRETS_SERVICE" "$SECRETS_LIB_FILE" "$name" &>/dev/null; then
             has_value=true
         fi
 
