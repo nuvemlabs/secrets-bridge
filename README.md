@@ -179,7 +179,11 @@ Reads the local OS wallet through nuvemlabs/secrets: macOS Keychain, Linux libse
 `SECRETS_SERVICE=<service> secret_set <key> <value>`.
 
 **Bitwarden fields:** `item` (name or id), `field` (`password` default, `username`, `notes`, `totp`,
-or a custom field name). Needs the `bw` CLI with an unlocked vault (`export BW_SESSION="$(bw unlock --raw)"`).
+or a custom field name). Needs the `bw` CLI with an unlocked vault. With dotfiles' `bw-unlock` on
+PATH, a locked vault makes `fetch`/`sync` wait once per run (`bw-unlock --wait`, up to
+`BW_UNLOCK_WAIT` seconds) until you run `bw-unlock` in any terminal; secrets-bridge never asks for
+the master password itself. A logged-out or unreachable vault fails at once. Without `bw-unlock`
+(e.g. macOS without dotfiles), unlock per shell: `export BW_SESSION="$(bw unlock --raw)"`.
 
 Aliases: `azure-keyvault` = `keyvault`, `keychain`/`libsecret` = `wallet`, `bw` = `bitwarden`.
 

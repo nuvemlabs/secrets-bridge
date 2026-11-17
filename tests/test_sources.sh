@@ -99,14 +99,30 @@ case "$*" in
 esac
 MOCK
 
+# bw reports $MOCK_BW_STATUS (default unlocked) until the bw-unlock stub
+# below has "seen" the unlock. That stub shadows the real bw-unlock on PATH.
+export MOCK_BW_UNLOCKED="$MOCK_DIR/bw-unlocked" MOCK_BW_UNLOCK_CALLS="$MOCK_DIR/bw-unlock-calls"
 cat > "$MOCK_DIR/bw" <<'MOCK'
 #!/usr/bin/env bash
 case "$*" in
-    "status") echo '{"status":"unlocked"}' ;;
+    "status")
+        if [[ -e "$MOCK_BW_UNLOCKED" ]]; then
+            echo '{"status":"unlocked"}'
+        else
+            printf '{"status":"%s"}\n' "${MOCK_BW_STATUS:-unlocked}"
+        fi
+        ;;
     "get password homelab/grafana") printf 'bw-grafana-pass' ;;
     "get item homelab/tmdb") echo '{"fields":[{"name":"api_key","value":"bw-tmdb-key"}]}' ;;
     *) echo "Not found." >&2; exit 1 ;;
 esac
+MOCK
+
+cat > "$MOCK_DIR/bw-unlock" <<'MOCK'
+#!/usr/bin/env bash
+echo "$*" >> "$MOCK_BW_UNLOCK_CALLS"
+[[ "${MOCK_BW_UNLOCK_RESULT:-ok}" == ok ]] || { echo "bw-unlock: still locked" >&2; exit 1; }
+: > "$MOCK_BW_UNLOCKED"
 MOCK
 chmod +x "$MOCK_DIR"/*
 export PATH="$MOCK_DIR:$PATH"
@@ -149,6 +165,30 @@ assert_contains "wallet hit" "GRAFANA_USER from wallet... OK" "$fetch_out"
 assert_contains "bitwarden password" "GRAFANA_PASSWORD from bitwarden... OK" "$fetch_out"
 assert_contains "bitwarden custom field" "TMDB_API_KEY=bw-tmdb-key" "$(cat .env.torrent)"
 assert_contains "wallet value in dotenv" "GRAFANA_USER=wallet-admin" "$(cat .env.torrent)"
+
+echo "=== fetch: locked vault waits once for bw-unlock ==="
+
+rm -f "$MOCK_BW_UNLOCKED"; : > "$MOCK_BW_UNLOCK_CALLS"
+locked_out=$(MOCK_BW_STATUS=locked bash "$CLI" fetch torrent 2>&1)
+assert_contains "bitwarden fetched after the unlock" "GRAFANA_PASSWORD from bitwarden... OK" "$locked_out"
+assert_contains "second bitwarden secret fetched" "TMDB_API_KEY from bitwarden... OK" "$locked_out"
+assert_eq "one bw-unlock --wait for the whole run" "--wait" "$(cat "$MOCK_BW_UNLOCK_CALLS")"
+
+rm -f "$MOCK_BW_UNLOCKED"; : > "$MOCK_BW_UNLOCK_CALLS"
+rc=0
+timeout_out=$(MOCK_BW_STATUS=locked MOCK_BW_UNLOCK_RESULT=timeout bash "$CLI" fetch torrent 2>&1) || rc=$?
+assert_eq "exit 1 when the vault stays locked" "1" "$rc"
+assert_contains "names bw-unlock" "Run: bw-unlock (once, in any terminal)" "$timeout_out"
+assert_contains "failed secret points at the error" "bitwarden: vault not unlocked (see the error above)" "$timeout_out"
+assert_contains "wallet secret still fetched" "GRAFANA_USER from wallet... OK" "$timeout_out"
+assert_eq "waits once, not per secret" "--wait" "$(cat "$MOCK_BW_UNLOCK_CALLS")"
+
+rm -f "$MOCK_BW_UNLOCKED"; : > "$MOCK_BW_UNLOCK_CALLS"
+rc=0
+unauth_out=$(MOCK_BW_STATUS=unauthenticated bash "$CLI" fetch torrent 2>&1) || rc=$?
+assert_eq "exit 1 when logged out" "1" "$rc"
+assert_contains "says logged out" "Bitwarden vault is unauthenticated" "$unauth_out"
+assert_eq "logged out never waits" "" "$(cat "$MOCK_BW_UNLOCK_CALLS")"
 
 echo "=== --source filter ==="
 
