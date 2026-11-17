@@ -415,7 +415,7 @@ cmd_fetch() {
 
     [[ -n "$_SOURCE_FILTER" ]] && echo "Source filter: $_SOURCE_FILTER"
 
-    local idx=0 entry
+    local idx=0 entry bw_ready=""
     while IFS= read -r entry; do
         [[ -z "$entry" ]] && continue
         idx=$((idx + 1))
@@ -453,6 +453,18 @@ for s in json.loads(sys.argv[1])['sources']:
         while IFS= read -r spec; do
             source=$(_jget "$spec" source)
             tried+="${tried:+ -> }$source"
+            if [[ "$source" == bitwarden ]]; then
+                # Once per run, in this shell with stderr on the terminal: a
+                # locked vault may wait for bw-unlock, and its note and the
+                # unlock hint must be seen, not buried in a fetch's stderr.
+                if [[ -z "$bw_ready" ]]; then
+                    provider_bitwarden_check && bw_ready=yes || bw_ready=no
+                fi
+                if [[ "$bw_ready" == no ]]; then
+                    reasons+="       ${source}: vault not unlocked (see the error above)"$'\n'
+                    continue
+                fi
+            fi
             fetched_value=$(_fetch_from_spec "$spec" "$subscription" 2>"$err_file") || fetched_value=""
             [[ -n "$fetched_value" ]] && break
             reasons+="       ${source}: $(_failure_reason "$err_file")"$'\n'
