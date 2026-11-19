@@ -4,7 +4,7 @@ Postman environment JSON generator for secrets-bridge.
 
 Reads JSON from stdin with the structure:
 {
-    "project": "td-postman",
+    "project": "demo-api",
     "environment": "sit",
     "secrets": [
         {"name": "client_secret_td", "value": "abc123", "secret": true},

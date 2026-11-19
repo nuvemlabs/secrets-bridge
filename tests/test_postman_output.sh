@@ -56,7 +56,7 @@ echo ""
 
 # Test 1: postman_template.py generates correct JSON from stdin
 echo "Test 1: template generates correct JSON"
-input_json='{"project":"td-postman","environment":"sit","secrets":[{"name":"client_secret_td","value":"test-secret-value","secret":true},{"name":"baseurl","value":"https://example.com","secret":false}]}'
+input_json='{"project":"demo-api","environment":"sit","secrets":[{"name":"client_secret_td","value":"test-secret-value","secret":true},{"name":"baseurl","value":"https://example.com","secret":false}]}'
 result=$(echo "$input_json" | python3 "$REPO_ROOT/outputs/postman_template.py")
 expected=$(python3 -c "import json; print(json.dumps(json.load(open('$REPO_ROOT/tests/fixtures/expected-postman.json')), indent=2))")
 assert_eq "template output matches expected" "$expected" "$result"
@@ -64,7 +64,7 @@ assert_eq "template output matches expected" "$expected" "$result"
 # Test 2: template output has correct id
 echo "Test 2: template output fields"
 id_val=$(echo "$result" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
-assert_eq "id field" "td-postman-sit" "$id_val"
+assert_eq "id field" "demo-api-sit" "$id_val"
 name_val=$(echo "$result" | python3 -c "import sys,json; print(json.load(sys.stdin)['name'])")
 assert_eq "name field uppercase" "SIT" "$name_val"
 scope_val=$(echo "$result" | python3 -c "import sys,json; print(json.load(sys.stdin)['_postman_variable_scope'])")

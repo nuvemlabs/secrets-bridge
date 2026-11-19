@@ -59,7 +59,7 @@ echo ""
 # Test 1: project command returns correct project name
 echo "Test 1: project command"
 result=$(python3 "$PARSER" "$MANIFEST" project)
-assert_json_field "project name" "$result" "project" "td-postman"
+assert_json_field "project name" "$result" "project" "demo-api"
 assert_json_field "default_provider" "$result" "default_provider" "azure"
 
 # Test 2: envs command returns environment list
@@ -92,7 +92,7 @@ assert_eq "second output format" "dotenv" "$second_format"
 # Test 5: azure-config sit returns subscription
 echo "Test 5: azure-config sit"
 result=$(python3 "$PARSER" "$MANIFEST" azure-config sit)
-assert_json_field "subscription" "$result" "subscription" "INZ_TDS_SIT"
+assert_json_field "subscription" "$result" "subscription" "DEMO_SIT"
 
 # Test 6: nonexistent environment returns exit 1
 echo "Test 6: nonexistent environment"
