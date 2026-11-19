@@ -56,9 +56,9 @@ echo ""
 
 # Test 1: generates correct .bru format
 echo "Test 1: basic .bru generation"
-outfile="$TMPDIR_TEST/NZTD-SIT.bru"
+outfile="$TMPDIR_TEST/DEMO-SIT.bru"
 secrets_json='[{"name":"client_secret_td","value":"abc123"},{"name":"baseurl","value":"https://example.com"}]'
-output_bruno_generate "td-postman" "sit" "$outfile" "$secrets_json"
+output_bruno_generate "demo-api" "sit" "$outfile" "$secrets_json"
 assert_eq "output file exists" "true" "$([ -f "$outfile" ] && echo true || echo false)"
 
 # Test 2: file starts with vars {

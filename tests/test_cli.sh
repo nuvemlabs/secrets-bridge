@@ -77,7 +77,7 @@ assert_contains "no args shows usage" "Usage:" "$result"
 # Test 4: validate with valid fixture manifest
 echo "Test 4: validate with fixture manifest"
 result=$(bash "$CLI" --manifest "$MANIFEST" validate 2>&1)
-assert_contains "validate shows project" "td-postman" "$result"
+assert_contains "validate shows project" "demo-api" "$result"
 assert_contains "validate shows provider" "azure" "$result"
 assert_contains "validate shows valid" "Manifest is valid" "$result"
 assert_contains "validate shows env" "sit:" "$result"
@@ -92,7 +92,7 @@ assert_eq "no manifest exits 1" "1" "$actual_code"
 # Test 6: plan with fixture manifest (mock az check by just testing output format)
 echo "Test 6: plan sit with fixture"
 result=$(bash "$CLI" --manifest "$MANIFEST" plan sit 2>&1)
-assert_contains "plan shows project" "td-postman" "$result"
+assert_contains "plan shows project" "demo-api" "$result"
 assert_contains "plan shows env" "sit" "$result"
 assert_contains "plan shows NAME header" "NAME" "$result"
 assert_contains "plan shows SOURCE header" "SOURCE" "$result"
@@ -102,7 +102,7 @@ assert_contains "plan shows static" "baseurl" "$result"
 # Test 7: plan shows azure_subscription override for APIM entries
 echo "Test 7: plan shows subscription override"
 result=$(bash "$CLI" --manifest "$MANIFEST" plan sit 2>&1)
-assert_contains "plan shows subscription override" "[INZ_PaaS_SHARED_SIT]" "$result"
+assert_contains "plan shows subscription override" "[DEMO_SHARED_SIT]" "$result"
 
 # Test 8: unknown command returns exit 1
 echo "Test 8: unknown command"

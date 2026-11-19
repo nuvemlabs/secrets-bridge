@@ -58,7 +58,7 @@ echo ""
 echo "Test 1: basic .env generation"
 outfile="$TMPDIR_TEST/.env.sit"
 secrets_json='[{"name":"client_secret_td","value":"abc123"},{"name":"baseurl","value":"https://example.com"}]'
-output_dotenv_generate "td-postman" "sit" "$outfile" "$secrets_json"
+output_dotenv_generate "demo-api" "sit" "$outfile" "$secrets_json"
 assert_eq "output file exists" "true" "$([ -f "$outfile" ] && echo true || echo false)"
 
 # Test 2: header comments

@@ -57,9 +57,9 @@
 3. Commit
 
 ### Task 19: Example manifest
-1. Based on real TD project Postman environments (SIT, UAT, PRE)
-2. Real Azure resource names (KV, APIM, RGs)
-3. Real secret variable names from Postman envs
+1. SIT, UAT and PRE environments shaped like a real Postman/Bruno project
+2. Neutral example names (project `demo-api`, `kv-demo-{env}`, `apim-demo-{env}`, `rg-demo-{env}`, `DEMO_SIT`/`DEMO_SHARED_SIT`) (D10)
+3. Shows keyvault, apim-subscription, apim-named-value, a per-secret `azure_subscription` override and postman/bruno/dotenv outputs
 4. Commit
 
 ## Log
@@ -75,7 +75,7 @@
 - Task 16: Created secrets-bridge.sh CLI with validate, plan, fetch, generate, sync, status, --version, --help. 21 tests pass. Committed.
 - Task 17: Created install.sh with secrets dependency check, installs to ~/.local/lib/secrets-bridge/, symlinks to ~/.local/bin/. Committed.
 - Task 18: Created README.md following secrets lib style: badges, problem/dataflow, quick start, CLI ref, manifest ref, Azure setup, output formats, security model. Committed.
-- Task 19: Created examples/.secrets-manifest.yml with SIT/UAT/PRE environments using real TD Azure resource names and Postman variable names. Committed.
+- Task 19: Created examples/.secrets-manifest.yml with SIT/UAT/PRE environments and Postman variable names. Committed. (Names neutralised later, D10.)
 - All 97 tests across 6 suites pass. 4 atomic commits made for Tasks 16-19.
 
 ## Open
@@ -83,7 +83,7 @@ Checks still to run, carried over from the retired v1.0.0 next-steps plan (remov
 - README examples: run every command example in the README and confirm the output matches what it documents.
 - Concurrent sync: `secrets-bridge sync sit` and `sync uat` in parallel both succeed, with no race on the keychain or output files.
 - Performance: a manifest with 50+ secrets fetches in under 30s.
-- Live integration: in ~/repos/td/api-tests, clean the generated files, `sync sit` and `sync uat`, then `just test NZTD sit|uat` pass and `git check-ignore` confirms the generated files are ignored.
+- Live integration: in the client API-test repo that uses secrets-bridge, clean the generated files, `sync sit` and `sync uat`, then its `just test` suites for sit and uat pass and `git check-ignore` confirms the generated files are ignored.
 
 ## 2026-10-03 — v1.1.0: packaging, CI, Homebrew formula
 
@@ -97,6 +97,7 @@ Checks still to run, carried over from the retired v1.0.0 next-steps plan (remov
 - D7 (2026-11-07) outputs: generated files are made 0600 in place (created under umask 077, an existing file chmod-ed before it is truncated) rather than mktemp+mv, so symlinked/hard-linked output paths and the old non-atomic write behaviour stay as they were — assumptions: nothing relies on these files being group/world-readable — undo: revert the "owner-only" commit
 - D8 (2026-11-07) status: `status` reads the keychain through the library resolved at startup (SECRETS_LIB_FILE, same as `generate`) instead of its own lookup, which preferred ~/.local over SECRETS_LIB_PATH and skipped the secrets-doctor path — assumptions: nobody relied on `status` ignoring SECRETS_LIB_PATH — undo: revert the status commit
 - D9 (2026-11-17) bitwarden: a locked vault waits for dotfiles' `bw-unlock --wait` (once per fetch run, in the fetch loop's own shell so its note reaches the terminal); unauthenticated/unavailable fail at once; the export hint stays only without bw-unlock. The check was never called on the fetch path before; it now gates the first Bitwarden source of a run and a failed check marks later Bitwarden sources "vault not unlocked" without re-waiting — assumptions: bw-unlock's `--wait` contract (0 once unlocked, 1 on timeout) as in dotfiles; `validate` stays a presence probe and never waits — undo: revert 731a53c
+- D10 (2026-11-20) examples: the shipped example manifest and the test fixtures use made-up names (`demo-api`, `kv-demo-{env}`, `apim-demo-{env}`, `rg-demo-{env}`, `DEMO_SIT`, `DEMO_SHARED_SIT`, example.com URLs, all-zero client IDs) instead of a client project's Azure names, tenant, URLs and app client IDs, which Homebrew/AUR installed for every user; the example also gains an apim-named-value entry and a per-secret `azure_subscription` override so it shows every Azure source — assumptions: nobody copies the example expecting the old client values; the old names stay in git history and the v1.0.0/v1.1.0 tarballs (rewriting history is Daniel's call) — undo: revert the card #527 commits
 
 ### Log
 - f46c5e3 lib lookup via secrets-doctor, relative symlink walk, install.sh PREFIX/DESTDIR, tests/test_install.sh
@@ -109,3 +110,4 @@ Checks still to run, carried over from the retired v1.0.0 next-steps plan (remov
 - 2026-11-07 card #376: output files 0600 (D7), resolved secret JSON moved off python3 argv (stdin/env), keychain read takes the name as a positional parameter; all suites + CI shellcheck pass. `cmd_status` (secrets-bridge.sh, `bash -c "... secret '$name'"`) has the same name-as-shell pattern; left for its own card
 - 2026-11-07 card #378: `status` passes service, library path and secret name to the keychain read as positional parameters (a name with a quote and $(...) ran as shell); lookup unified (D8); tests/test_cli.sh Test 12; all suites + CI shellcheck (0.10.0) pass
 - 2026-11-17 card #510: Bitwarden provider waits for bw-unlock (D9); tests/test_bitwarden_provider.sh (stub bw/bw-unlock on a built PATH, incl. no-bw-unlock fallback) + locked-vault cases in tests/test_sources.sh; all 9 suites + CI shellcheck (0.10.0) pass
+- 2026-11-20 card #527: example manifest, test fixtures and output-test project name use neutral demo names (D10); all 9 suites + CI shellcheck (0.10.0) pass; `validate` and `plan sit|uat|pre` parse the new example. Ships with the next release, not the pending v1.1.1 tag

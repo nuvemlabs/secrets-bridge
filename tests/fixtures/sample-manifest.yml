@@ -1,14 +1,14 @@
-project: td-postman
+project: demo-api
 default_provider: azure
 
 environments:
   sit:
     azure:
-      subscription: INZ_TDS_SIT
+      subscription: DEMO_SIT
     secrets:
       - name: client_secret_td
         source: keyvault
-        vault: inz-tds-ae-td-kv-sit
+        vault: kv-demo-sit
         secret: client-secret-td
       - name: apim-key
         source: apim-subscription
@@ -16,7 +16,7 @@ environments:
         service: test-apim
         subscription_id: test-sub
         key: primary
-        azure_subscription: INZ_PaaS_SHARED_SIT
+        azure_subscription: DEMO_SHARED_SIT
       - name: baseurl
         value: https://example.com
         secret: false
