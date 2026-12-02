@@ -81,7 +81,7 @@ outfile2="$TMPDIR_TEST/.env.test"
 secrets_json2='[{"name":"my-key","value":"hello world"},{"name":"simple","value":"nospaceshere"}]'
 output_dotenv_generate "test" "dev" "$outfile2" "$secrets_json2"
 line3=$(sed -n '3p' "$outfile2")
-assert_eq "quoted value with spaces" 'MY_KEY="hello world"' "$line3"
+assert_eq "quoted value with spaces" "MY_KEY='hello world'" "$line3"
 line4=$(sed -n '4p' "$outfile2")
 assert_eq "unquoted simple value" "SIMPLE=nospaceshere" "$line4"
 
@@ -112,8 +112,8 @@ outfile4="$TMPDIR_TEST/.env.special"
 secrets_json4='[{"name":"pass","value":"p@ss$word!"},{"name":"plain","value":"simple"}]'
 output_dotenv_generate "test" "dev" "$outfile4" "$secrets_json4"
 line3=$(sed -n '3p' "$outfile4")
-# Should be quoted due to special chars
-assert_eq "special chars quoted" 'PASS="p@ss$word!"' "$line3"
+# Single-quoted so loaders keep $word literal
+assert_eq "special chars quoted" "PASS='p@ss\$word!'" "$line3"
 line4=$(sed -n '4p' "$outfile4")
 assert_eq "plain unquoted" "PLAIN=simple" "$line4"
 
@@ -129,6 +129,39 @@ chmod 644 "$private_outfile"
 output_dotenv_generate "test" "dev" "$private_outfile" "$private_json"
 assert_eq "existing 0644 file tightened to 0600" "600" "$(file_mode "$private_outfile")"
 assert_eq "rewritten file still holds the value" "true" "$(grep -q s3cret "$private_outfile" && echo true || echo false)"
+
+# Test 10: values with $, backticks or quotes are written so that sourcing the
+# file yields the exact value and runs nothing. A double-quoted "ab$cd" loaded
+# as "ab", and a "$(...)" or backtick inside double quotes ran as a command.
+echo "Test 10: \$, backtick and quote values survive a shell round trip"
+ran_marker="$TMPDIR_TEST/ran"
+# Load the file the way a shell user would and print KEY exactly
+source_key() {
+    # shellcheck disable=SC2016 # $1 and $KEY expand in the child shell
+    bash -c 'set -a; source "$1"; printf %s "$KEY"' _ "$1"
+}
+check_round_trip() {
+    local label="$1" value="$2" expected_line="$3"
+    local file="$TMPDIR_TEST/.env.roundtrip" json
+    json=$(python3 -c 'import json, sys; print(json.dumps([{"name": "key", "value": sys.argv[1]}]))' "$value")
+    output_dotenv_generate "test" "dev" "$file" "$json"
+    assert_eq "$label: line written" "$expected_line" "$(sed -n '3p' "$file")"
+    assert_eq "$label: sourced value is exact" "$value" "$(source_key "$file")"
+    assert_eq "$label: nothing ran" "false" "$([ -e "$ran_marker" ] && echo true || echo false)"
+}
+# shellcheck disable=SC2016 # the $ and backticks are the literal test values
+{
+    check_round_trip 'ab$cd' 'ab$cd' "KEY='ab\$cd'"
+    check_round_trip 'x${HOME}y' 'x${HOME}y' "KEY='x\${HOME}y'"
+    check_round_trip 'a`id`b' 'a`id`b' "KEY='a\`id\`b'"
+    check_round_trip '$(id)' '$(id)' "KEY='\$(id)'"
+    check_round_trip 'command substitution' "\$(touch $ran_marker)" "KEY='\$(touch $ran_marker)'"
+    check_round_trip 'backtick command' "\`touch $ran_marker\`" "KEY='\`touch $ran_marker\`'"
+    check_round_trip "it's \$5" "it's \$5" 'KEY="it'"'"'s \$5"'
+    check_round_trip 'quote, backtick, backslash' "it's \`id\` \\ \"q\"" 'KEY="it'"'"'s \`id\` \\ \"q\""'
+    check_round_trip 'space' 'hello world' "KEY='hello world'"
+    check_round_trip 'plain' 'abc123' 'KEY=abc123'
+}
 
 echo ""
 echo "=== Results: $PASS passed, $FAIL failed ==="
