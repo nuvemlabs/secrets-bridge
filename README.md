@@ -173,6 +173,8 @@ environments:
 
 **APIM named value fields:** `resource_group`, `service`, `named_value_id`
 
+**Any Azure source:** `azure_subscription` fetches that one secret from another subscription; the others keep the environment's `azure.subscription` (or your `az` default when the environment sets none)
+
 **Wallet fields:** `service` (wallet namespace, default `$SECRETS_BRIDGE_WALLET_SERVICE` or `secrets`), `key`.
 Reads the local OS wallet through nuvemlabs/secrets: macOS Keychain, Linux libsecret
 (GNOME Keyring / KWallet), Windows Credential Manager. Store a value with
@@ -283,6 +285,7 @@ See `providers/azure.sh` for a complete reference implementation.
 - **Output files should be gitignored** -- add `*.postman_environment.json`, `.env.*` to `.gitignore`
 - **Manifest contains no secret values** -- only references to where secrets live in the cloud
 - **Requires active Azure login** -- no service principal credentials stored locally
+- **Never changes your `az` default subscription** -- each Azure call names its subscription with `--subscription`, so other terminals, terraform and a parallel `sync` of another environment are unaffected
 
 ### Dependencies
 

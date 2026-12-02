@@ -84,11 +84,26 @@ case "$cmd" in
 esac
 MOCK
 
+# az logs each call's argv to $MOCK_AZ_LOG; `account set` fails, because a
+# run must never change the user's default subscription.
+export MOCK_AZ_LOG="$MOCK_DIR/az-calls"
+: > "$MOCK_AZ_LOG"
 cat > "$MOCK_DIR/az" <<'MOCK'
 #!/usr/bin/env bash
+echo "$*" >> "$MOCK_AZ_LOG"
+if [[ -n "${MOCK_AZ_BAD_SUB:-}" && "$*" == "account show --subscription $MOCK_AZ_BAD_SUB"* ]]; then
+    echo "ERROR: Subscription '$MOCK_AZ_BAD_SUB' not found." >&2; exit 1
+fi
 case "$*" in
+    "account set"*) echo "ERROR: az account set called" >&2; exit 1 ;;
+    "account show --subscription SUB_B --query id -o tsv") echo "sub-b-id" ;;
     "account show"*) echo '{"id":"00000000-0000-0000-0000-000000000000"}' ;;
-    "account set"*) exit 0 ;;
+    "rest --subscription SUB_B --method post --uri /subscriptions/sub-b-id/"*"/service/apim-shared/subscriptions/shared-sub/listSecrets"*)
+        echo "apim-shared-key" ;;
+    *"--vault-name kv-sub-a --name first"*) echo "first-a" ;;
+    *"--vault-name kv-sub-a --name after"*) echo "after-a" ;;
+    *"--vault-name kv-sub-b --name overridden"*) echo "overridden-b" ;;
+    *"--vault-name kv-default --name after"*) echo "after-default" ;;
     *"--vault-name kv-home --name caddy-client-secret"*) echo "kv-caddy-secret" ;;
     *"--vault-name kv-home --name pve-token"*) echo "kv-pve-token" ;;
     *"--vault-name kv-home --name forbidden-secret"*)
@@ -237,6 +252,43 @@ assert_eq "no file written on failure" "absent" "$([[ -e .env.kvdenied ]] && ech
 
 gen_out=$(bash "$CLI" generate kvdenied 2>&1)
 assert_contains "forced generate flags missing values" "missing: DENIED" "$gen_out"
+
+echo "=== Azure subscription: named per call, never switched ==="
+
+: > "$MOCK_AZ_LOG"
+azsubs_out=$(bash "$CLI" sync azsubs 2>&1 || true)
+azsubs_calls=$(cat "$MOCK_AZ_LOG")
+assert_contains "override secret fetched" "SHARED_KEY from apim-subscription... OK" "$azsubs_out"
+assert_contains "secret after the override fetched" "AFTER from keyvault... OK" "$azsubs_out"
+assert_contains "env subscription checked read-only" "account show --subscription SUB_A" "$azsubs_calls"
+assert_eq "no az account set in the run" "" "$(grep 'account set' "$MOCK_AZ_LOG" || true)"
+assert_eq "first fetch used the env subscription" \
+    "keyvault secret show --subscription SUB_A --vault-name kv-sub-a --name first --query value --output tsv" \
+    "$(grep -- '--name first' "$MOCK_AZ_LOG")"
+assert_contains "override resolved its own subscription id" "account show --subscription SUB_B --query id -o tsv" "$azsubs_calls"
+assert_contains "override REST call named SUB_B" "rest --subscription SUB_B --method post --uri /subscriptions/sub-b-id/" "$azsubs_calls"
+assert_eq "fetch after the override used the env subscription again" \
+    "keyvault secret show --subscription SUB_A --vault-name kv-sub-a --name after --query value --output tsv" \
+    "$(grep -- '--name after' "$MOCK_AZ_LOG")"
+assert_contains "override value in dotenv" "SHARED_KEY=apim-shared-key" "$(cat .env.azsubs)"
+
+: > "$MOCK_AZ_LOG"
+nodefault_out=$(bash "$CLI" sync azsubs-nodefault 2>&1 || true)
+assert_contains "no-env-sub secret after override fetched" "AFTER from keyvault... OK" "$nodefault_out"
+assert_eq "no az account set without an env subscription" "" "$(grep 'account set' "$MOCK_AZ_LOG" || true)"
+assert_eq "override fetch named SUB_B" \
+    "keyvault secret show --subscription SUB_B --vault-name kv-sub-b --name overridden --query value --output tsv" \
+    "$(grep -- '--name overridden' "$MOCK_AZ_LOG")"
+assert_eq "fetch after the override names no subscription" \
+    "keyvault secret show --vault-name kv-default --name after --query value --output tsv" \
+    "$(grep -- '--name after' "$MOCK_AZ_LOG")"
+
+: > "$MOCK_AZ_LOG"
+rc=0
+badsub_out=$(MOCK_AZ_BAD_SUB=SUB_A bash "$CLI" fetch azsubs 2>&1) || rc=$?
+assert_eq "unknown env subscription fails the run" "1" "$rc"
+assert_contains "names the environment's subscription" "Cannot use Azure subscription 'SUB_A' for environment 'azsubs'" "$badsub_out"
+assert_eq "unknown env subscription fetches nothing" "" "$(grep -v '^account show' "$MOCK_AZ_LOG" || true)"
 
 echo "=== validate ==="
 
