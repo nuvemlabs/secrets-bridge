@@ -331,7 +331,9 @@ _failure_reason() {
 }
 
 # Fetch one value from one source spec (JSON). Prints the value on stdout.
-# $2 is the environment's default Azure subscription.
+# $2 is the environment's default Azure subscription. A spec's own
+# azure_subscription wins; either way it is named on each az call, so the
+# user's az default subscription is never changed.
 _fetch_from_spec() {
     local spec="$1" env_subscription="$2"
     local source
@@ -339,31 +341,24 @@ _fetch_from_spec() {
 
     case "$source" in
         keyvault|apim-subscription|apim-named-value)
-            local spec_subscription
-            spec_subscription=$(_jget "$spec" azure_subscription)
-            if [[ -n "$spec_subscription" && "$spec_subscription" != "$env_subscription" ]]; then
-                provider_azure_set_subscription "$spec_subscription" || return 1
-            fi
-            local rc=0
+            local subscription
+            subscription=$(_jget "$spec" azure_subscription)
+            subscription="${subscription:-$env_subscription}"
             case "$source" in
                 keyvault)
-                    provider_azure_fetch keyvault "$(_jget "$spec" vault)" "$(_jget "$spec" secret)" || rc=$?
+                    provider_azure_fetch keyvault "$subscription" \
+                        "$(_jget "$spec" vault)" "$(_jget "$spec" secret)"
                     ;;
                 apim-subscription)
-                    provider_azure_fetch apim-subscription "$(_jget "$spec" resource_group)" \
+                    provider_azure_fetch apim-subscription "$subscription" "$(_jget "$spec" resource_group)" \
                         "$(_jget "$spec" service)" "$(_jget "$spec" subscription_id)" \
-                        "$(_jget "$spec" key primary)" || rc=$?
+                        "$(_jget "$spec" key primary)"
                     ;;
                 apim-named-value)
-                    provider_azure_fetch apim-named-value "$(_jget "$spec" resource_group)" \
-                        "$(_jget "$spec" service)" "$(_jget "$spec" named_value_id)" || rc=$?
+                    provider_azure_fetch apim-named-value "$subscription" "$(_jget "$spec" resource_group)" \
+                        "$(_jget "$spec" service)" "$(_jget "$spec" named_value_id)"
                     ;;
             esac
-            # Switch back to the environment subscription if we changed it
-            if [[ -n "$spec_subscription" && "$spec_subscription" != "$env_subscription" && -n "$env_subscription" ]]; then
-                provider_azure_set_subscription "$env_subscription" &>/dev/null
-            fi
-            return "$rc"
             ;;
         wallet)
             provider_wallet_fetch "$(_jget "$spec" service "$SECRETS_BRIDGE_WALLET_SERVICE")" "$(_jget "$spec" key)"
@@ -388,14 +383,15 @@ cmd_fetch() {
     local project
     project=$(echo "$project_json" | python3 -c "import sys,json; print(json.load(sys.stdin).get('project',''))")
 
-    # Parse Azure config and set subscription
+    # Parse Azure config and check the environment's subscription exists. It is
+    # passed to each fetch, never made the az default (see _fetch_from_spec).
     local azure_json
     azure_json=$(_parse_manifest azure-config "$env")
     local subscription
     subscription=$(echo "$azure_json" | python3 -c "import sys,json; print(json.load(sys.stdin).get('subscription',''))")
     if [[ -n "$subscription" ]]; then
-        provider_azure_set_subscription "$subscription" || {
-            echo "Error: Failed to set Azure subscription '$subscription'" >&2
+        provider_azure_check_subscription "$subscription" || {
+            echo "Error: Cannot use Azure subscription '$subscription' for environment '$env'" >&2
             return 1
         }
     fi

@@ -85,3 +85,43 @@ environments:
     outputs:
       - format: dotenv
         file: .env.kvdenied
+
+  # Env subscription SUB_A with one per-secret override SUB_B in the middle:
+  # each fetch must name its own subscription, never `az account set`.
+  azsubs:
+    azure:
+      subscription: SUB_A
+    secrets:
+      - name: FIRST
+        source: keyvault
+        vault: kv-sub-a
+        secret: first
+      - name: SHARED_KEY
+        source: apim-subscription
+        resource_group: rg-shared
+        service: apim-shared
+        subscription_id: shared-sub
+        azure_subscription: SUB_B
+      - name: AFTER
+        source: keyvault
+        vault: kv-sub-a
+        secret: after
+    outputs:
+      - format: dotenv
+        file: .env.azsubs
+
+  # No env subscription: the fetch after the override uses the az default.
+  azsubs-nodefault:
+    secrets:
+      - name: OVERRIDDEN
+        source: keyvault
+        vault: kv-sub-b
+        secret: overridden
+        azure_subscription: SUB_B
+      - name: AFTER
+        source: keyvault
+        vault: kv-default
+        secret: after
+    outputs:
+      - format: dotenv
+        file: .env.azsubs-nodefault
