@@ -255,6 +255,8 @@ API_KEY=...
 BASEURL=https://sit.example.com
 ```
 
+Values with spaces or shell characters are single-quoted (`KEY='pa$$word'`), so sourcing the file or loading it with just, python-dotenv or docker compose gives the exact value and never expands `$` or backticks; a value containing `'` is double-quoted with `\`, `"`, `$` and backtick escaped.
+
 ## Adding Providers
 
 Providers are bash scripts in `providers/`. Each provider must implement:
