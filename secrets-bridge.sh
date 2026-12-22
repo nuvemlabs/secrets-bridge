@@ -330,6 +330,14 @@ _failure_reason() {
     echo "${reason:-no value returned}"
 }
 
+# Keychain service that caches one environment's fetched values. Environments
+# reuse secret names, so the environment is part of the namespace: a shared
+# entry would hand one environment's files another's values.
+_cache_service() {
+    local project="$1" env="$2"
+    echo "secrets-bridge:${project}:${env}"
+}
+
 # Fetch one value from one source spec (JSON). Prints the value on stdout.
 # $2 is the environment's default Azure subscription. A spec's own
 # azure_subscription wins; either way it is named on each az call, so the
@@ -399,9 +407,9 @@ cmd_fetch() {
     local plan_lines
     plan_lines=$(_parse_manifest fetch-plan "$env" "$_SOURCE_FILTER") || return 1
 
-    # Set keychain namespace for isolation. Wallet reads use their own
+    # This environment's cache namespace. Wallet reads use their own
     # namespace in a subshell, so this cache namespace is never disturbed.
-    SECRETS_SERVICE="secrets-bridge:${project}"
+    SECRETS_SERVICE=$(_cache_service "$project" "$env")
 
     local total fetched=0 static_count=0 failed=0 skipped=0
     local -a failed_names=()
@@ -503,8 +511,8 @@ cmd_generate() {
     local project
     project=$(echo "$project_json" | python3 -c "import sys,json; print(json.load(sys.stdin).get('project',''))")
 
-    # Set keychain namespace for reading
-    SECRETS_SERVICE="secrets-bridge:${project}"
+    # Read only what this environment fetched
+    SECRETS_SERVICE=$(_cache_service "$project" "$env")
 
     local secrets_json
     secrets_json=$(_parse_manifest secrets "$env")
@@ -655,8 +663,8 @@ cmd_status() {
     local project
     project=$(echo "$project_json" | python3 -c "import sys,json; print(json.load(sys.stdin).get('project',''))")
 
-    # Set keychain namespace
-    SECRETS_SERVICE="secrets-bridge:${project}"
+    # This environment's cache namespace
+    SECRETS_SERVICE=$(_cache_service "$project" "$env")
 
     local secrets_json
     secrets_json=$(_parse_manifest secrets "$env")

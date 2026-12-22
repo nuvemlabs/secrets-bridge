@@ -125,3 +125,25 @@ environments:
     outputs:
       - format: dotenv
         file: .env.azsubs-nodefault
+
+  # Same secret name in two environments with different values: each
+  # environment must read back only what it fetched itself.
+  sit:
+    secrets:
+      - name: CLIENT_SECRET
+        source: keyvault
+        vault: kv-sit
+        secret: client-secret
+    outputs:
+      - format: dotenv
+        file: .env.sit
+
+  uat:
+    secrets:
+      - name: CLIENT_SECRET
+        source: keyvault
+        vault: kv-uat
+        secret: client-secret
+    outputs:
+      - format: dotenv
+        file: .env.uat

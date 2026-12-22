@@ -104,6 +104,8 @@ case "$*" in
     *"--vault-name kv-sub-a --name after"*) echo "after-a" ;;
     *"--vault-name kv-sub-b --name overridden"*) echo "overridden-b" ;;
     *"--vault-name kv-default --name after"*) echo "after-default" ;;
+    *"--vault-name kv-sit --name client-secret"*) echo "sit-client-secret" ;;
+    *"--vault-name kv-uat --name client-secret"*) echo "uat-client-secret" ;;
     *"--vault-name kv-home --name caddy-client-secret"*) echo "kv-caddy-secret" ;;
     *"--vault-name kv-home --name pve-token"*) echo "kv-pve-token" ;;
     *"--vault-name kv-home --name forbidden-secret"*)
@@ -289,6 +291,30 @@ badsub_out=$(MOCK_AZ_BAD_SUB=SUB_A bash "$CLI" fetch azsubs 2>&1) || rc=$?
 assert_eq "unknown env subscription fails the run" "1" "$rc"
 assert_contains "names the environment's subscription" "Cannot use Azure subscription 'SUB_A' for environment 'azsubs'" "$badsub_out"
 assert_eq "unknown env subscription fetches nothing" "" "$(grep -v '^account show' "$MOCK_AZ_LOG" || true)"
+
+echo "=== cache: each environment keeps its own values ==="
+
+# sit and uat both declare CLIENT_SECRET, from different vaults. A shared
+# cache entry would hand uat's files sit's value (or the reverse).
+bash "$CLI" fetch sit > /dev/null
+status_out=$(bash "$CLI" status uat 2>&1 || true)
+assert_contains "uat secret missing before any uat fetch" "CLIENT_SECRET                       missing" "$status_out"
+gen_out=$(bash "$CLI" generate uat 2>&1)
+assert_contains "generate uat before its fetch reports it missing" "missing: CLIENT_SECRET" "$gen_out"
+assert_eq "generate uat before its fetch never writes sit's value" "" \
+    "$(grep -F sit-client-secret .env.uat || true)"
+
+bash "$CLI" fetch uat > /dev/null
+bash "$CLI" generate sit > /dev/null
+bash "$CLI" generate uat > /dev/null
+assert_contains "generate sit writes the sit value" "CLIENT_SECRET=sit-client-secret" "$(cat .env.sit)"
+assert_contains "generate uat writes the uat value" "CLIENT_SECRET=uat-client-secret" "$(cat .env.uat)"
+assert_contains "status uat after its fetch says cached" "CLIENT_SECRET                       cached" \
+    "$(bash "$CLI" status uat 2>&1 || true)"
+assert_eq "cache entry is keyed by project and environment" \
+    "secrets-bridge:sources-test:sit	CLIENT_SECRET
+secrets-bridge:sources-test:uat	CLIENT_SECRET" \
+    "$(awk -F'\t' '$2=="CLIENT_SECRET" {print $1 "\t" $2}' "$MOCK_STORE" | sort)"
 
 echo "=== validate ==="
 
